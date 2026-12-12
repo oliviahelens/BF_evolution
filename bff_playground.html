@@ -212,7 +212,8 @@
           <div class="stats">
             <div class="stat"><div class="k">epoch</div><div class="v" id="bEpoch">0</div></div>
             <div class="stat"><div class="k">epochs / s</div><div class="v" id="bRate">—</div></div>
-            <div class="stat" title="mean instructions executed per pairing (no-ops not counted). Jumps past ~1,000 when replicators take over."><div class="k">ops / interaction</div><div class="v" id="bOps">—</div></div>
+            <div class="stat" title="share of distinct 8-byte chunks in the soup, checked every 16 epochs: ~97% for random noise, collapsing when copies of the same code spread. Below 60% counts as a takeover."><div class="k">chunk diversity</div><div class="v" id="bDiv">—</div></div>
+            <div class="stat" title="mean instructions executed per pairing (no-ops not counted): ~70 in a random soup, several times higher once replicators run copy loops"><div class="k">ops / interaction</div><div class="v" id="bOps">—</div></div>
             <div class="stat" title="byte entropy minus compressed bits per byte: near 0 for random bytes, several bits once copies of the same code spread"><div class="k">high-order entropy</div><div class="v" id="bHoe">—</div></div>
             <div class="stat" title="share of the soup held by the single most common exact program"><div class="k">top program</div><div class="v" id="bTop">—</div></div>
             <div class="stat"><div class="k">distinct programs</div><div class="v" id="bUniq">—</div></div>
@@ -220,6 +221,7 @@
           </div>
           <canvas id="bChart" width="640" height="220"></canvas>
           <div class="legend" style="margin-top:6px">
+            <span><b style="color:#ffae42">chunk diversity</b> (0–100%)</span>
             <span><b style="color:#5b9dff">ops / interaction</b> (log)</span>
             <span><b style="color:#3ddc84">high-order entropy</b> (0–8 bits)</span>
             <span><b style="color:#ff7b72">|</b> takeover</span>
@@ -331,7 +333,8 @@
 // ================================================================
 "use strict";
 var BFFCore = (function(){
-  const PROG = 64, TAPE = 128, STEP_CAP = 8192, TAKEOVER_OPS = 1000;
+  const PROG = 64, TAPE = 128, STEP_CAP = 8192;
+  const CHECK_EVERY = 16, TAKEOVER_DIVERSITY = 0.6;   // takeover test cadence and threshold (see chunkDiversity)
 
   // lowbias32 integer hash (Chris Wellons' hash-prospector)
   function hash32(x){
@@ -435,12 +438,24 @@ var BFFCore = (function(){
     const soup = new Uint8Array(n * PROG), buf = new Uint8Array((n >> 1) * TAPE);
     return { n, soup, soup32: new Uint32Array(soup.buffer), order: new Uint32Array(n), buf, buf32: new Uint32Array(buf.buffer) };
   }
-  // takeover = first of 3 consecutive epochs whose mean instructions per interaction exceed TAKEOVER_OPS
-  function newTakeover(){ return { run: 0, at: null }; }
-  function takeoverStep(st, epochsDone, opsPerRun){
-    if(st.at !== null) return st.at;
-    st.run = opsPerRun > TAKEOVER_OPS ? st.run + 1 : 0;
-    if(st.run >= 3) st.at = epochsDone - 2;
+  // fraction of distinct aligned 8-byte chunks in the soup: ~0.97 while it is random noise,
+  // collapsing (to ~0.3) once copies of the same code spread. Exact integers, so the same everywhere.
+  function chunkDiversity(soup){
+    const seen = new Set();
+    for(let i = 0; i < soup.length; i += 8){
+      const a = (soup[i] | soup[i+1] << 8 | soup[i+2] << 16 | soup[i+3] << 24) >>> 0;
+      const b = (soup[i+4] | soup[i+5] << 8 | soup[i+6] << 16 | soup[i+7] << 24) >>> 0;
+      seen.add(((hash32(a) ^ b) >>> 0) * 2097152 + (hash32((b ^ 0x5bd1e995) >>> 0) & 0x1fffff));
+    }
+    return seen.size / (soup.length / 8);
+  }
+  // takeover = first check (every CHECK_EVERY epochs) at which chunk diversity falls below TAKEOVER_DIVERSITY
+  function newTakeover(){ return { at: null, div: null }; }
+  function takeoverStep(st, epochsDone, soup){
+    if(epochsDone % CHECK_EVERY === 0){
+      st.div = chunkDiversity(soup);
+      if(st.at === null && st.div < TAKEOVER_DIVERSITY) st.at = epochsDone;
+    }
     return st.at;
   }
   // zeroth-order (single-byte) Shannon entropy of the soup, bits per byte
@@ -471,7 +486,7 @@ var BFFCore = (function(){
     }
     return { unique: cnt.size, top };
   }
-  return { PROG, TAPE, STEP_CAP, TAKEOVER_OPS, hash32, initSoup, shuffleOrder, packPairs, unpackPairs,
+  return { PROG, TAPE, STEP_CAP, CHECK_EVERY, TAKEOVER_DIVERSITY, hash32, chunkDiversity, initSoup, shuffleOrder, packPairs, unpackPairs,
            runTape, runPairs, epochSerial, makeState, newTakeover, takeoverStep, byteEntropy, progHash, census };
 })();
 </script>
@@ -987,7 +1002,7 @@ const soupApp = (() => {
 
   let st = null, n = 0, seed = 1, mutBits = 12, epoch = 0, gen = 0, takeover = C.newTakeover(), seeded = false;
   let running = false, loopId = 0, chain = Promise.resolve();
-  let opsHist = new Float32Array(4096), hoeHist = [], rateT = [];
+  let opsHist = new Float32Array(4096), hoeHist = [], divHist = [], rateT = [];
   let view = 'bytes', selected = -1, dirty = true, lastDraw = 0, lastSample = 0, sampling = false, last = null;
   const canvas = $('soup'), ctx = canvas.getContext('2d'), chart = $('bChart'), cctx = chart.getContext('2d');
 
@@ -1052,7 +1067,8 @@ self.onmessage = e => { const d = e.data;
     if(epoch > opsHist.length){ const h = new Float32Array(opsHist.length * 2); h.set(opsHist); opsHist = h; }
     opsHist[epoch - 1] = opr;
     const was = takeover.at;
-    if(C.takeoverStep(takeover, epoch, opr) !== null && was === null) showBanner();
+    if(C.takeoverStep(takeover, epoch, st.soup) !== null && was === null) showBanner();
+    if(epoch % C.CHECK_EVERY === 0) divHist.push([epoch, takeover.div]);
     rateT.push(performance.now()); if(rateT.length > 40) rateT.shift();
     dirty = true;
   }
@@ -1083,6 +1099,7 @@ self.onmessage = e => { const d = e.data;
       st = C.makeState(n); C.initSoup(st.soup, n, seed);
       epoch = 0; takeover = C.newTakeover(); seeded = false; selected = -1;
       opsHist = new Float32Array(4096); hoeHist = []; last = null;
+      takeover.div = C.chunkDiversity(st.soup); divHist = [[0, takeover.div]];
       $('bBanner').classList.add('hide');
       sizeCanvas(); updateSub(); dirty = true; sample(true);
     });
@@ -1165,8 +1182,9 @@ self.onmessage = e => { const d = e.data;
     cctx.fillStyle = '#0a0c10'; cctx.fillRect(0, 0, W, H);
     const E = Math.max(epoch, 50), X = e => pad + w * e / E;
     const Yops = v => pad + h * (1 - Math.log10(Math.max(1, v)) / Math.log10(8192));
-    cctx.setLineDash([4, 4]); cctx.strokeStyle = '#2a3242'; cctx.lineWidth = 1;
-    cctx.beginPath(); cctx.moveTo(pad, Yops(C.TAKEOVER_OPS)); cctx.lineTo(W - pad, Yops(C.TAKEOVER_OPS)); cctx.stroke();
+    const Yfrac = f => pad + h * (1 - Math.max(0, Math.min(1, f)));
+    cctx.setLineDash([4, 4]); cctx.strokeStyle = '#3a3324'; cctx.lineWidth = 1;
+    cctx.beginPath(); cctx.moveTo(pad, Yfrac(C.TAKEOVER_DIVERSITY)); cctx.lineTo(W - pad, Yfrac(C.TAKEOVER_DIVERSITY)); cctx.stroke();
     cctx.setLineDash([]);
     if(takeover.at !== null){
       cctx.strokeStyle = '#ff7b72'; cctx.lineWidth = 2;
@@ -1181,6 +1199,12 @@ self.onmessage = e => { const d = e.data;
         const x = X((e0 + e1) / 2), y = Yops(sum / (e1 - e0));
         b ? cctx.lineTo(x, y) : cctx.moveTo(x, y);
       }
+      cctx.stroke();
+    }
+    if(divHist.length){
+      const D = divHist.length, step = Math.max(1, Math.floor(D / w));
+      cctx.strokeStyle = '#ffae42'; cctx.lineWidth = 2; cctx.beginPath();
+      for(let i = 0, k = 0; i < D; i += step, k++){ const x = X(divHist[i][0]), y = Yfrac(divHist[i][1]); k ? cctx.lineTo(x, y) : cctx.moveTo(x, y); }
       cctx.stroke();
     }
     const pts = hoeHist.filter(p => p[1] !== null);
@@ -1216,7 +1240,8 @@ self.onmessage = e => { const d = e.data;
   function renderStats(){
     if(!last) return;
     $('bOps').textContent = epoch ? Math.round(opsHist[epoch - 1]).toLocaleString() : '—';
-    $('bOps').style.color = epoch && opsHist[epoch - 1] > C.TAKEOVER_OPS ? 'var(--good)' : '';
+    $('bDiv').textContent = takeover.div === null ? '—' : (100 * takeover.div).toFixed(0) + '%';
+    $('bDiv').style.color = takeover.at !== null ? 'var(--good)' : '';
     $('bHoe').textContent = last.hoe === null ? 'n/a' : last.hoe.toFixed(2) + ' bits';
     $('bTop').textContent = (100 * last.cen.top[0].count / last.N).toFixed(last.cen.top[0].count * 1000 < last.N ? 2 : 1) + '%';
     $('bUniq').textContent = last.cen.unique.toLocaleString();

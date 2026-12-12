@@ -9,7 +9,8 @@
 // Options: --size N (even)  --seed S | --seeds A-B  --mut BITS (mutation 1/2^BITS per byte
 // per epoch; 0 = off; default 12 = 1/4096, as in the paper)  --epochs E (default 20000)
 // --every K (progress line every K epochs; 0 = quiet)  --go-on (keep running after takeover)
-// --jobs J (parallel processes when scanning)  --hash-at E (print a hash of the soup at epoch E)
+// --jobs J (parallel processes when scanning). Takeover = chunk diversity below 60% (checked every 16 epochs).
+//  --hash-at E (print a hash of the soup at epoch E)
 "use strict";
 const fs = require('fs'), path = require('path'), vm = require('vm'), zlib = require('zlib');
 const { fork } = require('child_process');
@@ -35,15 +36,15 @@ function runOne(seed, log){
   C.initSoup(s.soup, size, seed);
   for(let e = 0; e < epochs; e++){
     const ops = C.epochSerial(s, seed, e, mut) / (size >> 1);
-    const done = e + 1, at = C.takeoverStep(tk, done, ops);
+    const done = e + 1, at = C.takeoverStep(tk, done, s.soup);
     if(args['hash-at'] && done === +args['hash-at']){
       let h = 0; for(let i = 0; i < size; i++) h = (Math.imul(h, 31) + C.progHash(s.soup, i)) >>> 0;
       log(`hash at epoch ${done}: ${h.toString(16)}`);
     }
     if(every && done % every === 0)
-      log(`epoch ${done}  ops/interaction ${ops.toFixed(0)}  high-order entropy ${hoe(s.soup).toFixed(2)}  ${((Date.now()-t0)/1000).toFixed(0)}s`);
-    if(at !== null && done === at + 2){
-      log(`TAKEOVER seed ${seed}: epoch ${at}  (high-order entropy ${hoe(s.soup).toFixed(2)})`);
+      log(`epoch ${done}  chunk diversity ${(100 * C.chunkDiversity(s.soup)).toFixed(1)}%  ops/interaction ${ops.toFixed(0)}  high-order entropy ${hoe(s.soup).toFixed(2)}  ${((Date.now()-t0)/1000).toFixed(0)}s`);
+    if(at !== null && done === at){
+      log(`TAKEOVER seed ${seed}: epoch ${at}  (chunk diversity ${(100 * tk.div).toFixed(1)}%, ops/interaction ${ops.toFixed(0)}, high-order entropy ${hoe(s.soup).toFixed(2)})`);
       if(!args['go-on']) return { seed, takeover: at };
     }
   }
@@ -60,7 +61,7 @@ if(process.send){                         // child process of a scan
   const next = () => {
     if(!queue.length){ if(!active) finish(); return; }
     const seed = queue.shift(); active++;
-    const ch = fork(__filename, process.argv.slice(2).filter(x => x !== '--seeds'));
+    const ch = fork(__filename, process.argv.slice(2).filter((x, i, a) => x !== '--seeds' && a[i-1] !== '--seeds'));
     ch.on('message', r => { results.push(r); console.log(`seed ${r.seed}: ${r.takeover === null ? `no takeover in ${epochs} epochs` : 'takeover at epoch ' + r.takeover}`); });
     ch.on('exit', () => { active--; next(); });
     ch.send(seed);
