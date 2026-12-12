@@ -72,7 +72,23 @@
 
   /* ---- soup ---- */
   .soupgrid{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
-  #soup{background:#0a0c10;border:1px solid var(--border);border-radius:8px;image-rendering:pixelated}
+  #soup,#soupC{background:#0a0c10;border:1px solid var(--border);border-radius:8px;image-rendering:pixelated}
+  #soup{width:min(560px,100%);height:auto;aspect-ratio:1}
+  #soup.smooth{image-rendering:auto}
+  select{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:7px;
+    padding:7px 8px;font-size:13px;outline:none}
+  select:focus{border-color:var(--ip)}
+  .hint{color:var(--muted);font-size:12.5px;line-height:1.55;margin:2px 0 0;max-width:760px}
+  .sub{color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0}
+  #bChart{width:100%;max-width:320px;height:110px;margin-top:12px;border:1px solid var(--border);border-radius:6px;display:block}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-left:6px}
+  .banner{background:#10291b;border:1px solid #1f7a4d;color:#9df0c0;border-radius:8px;padding:8px 11px;font-size:13px;margin-bottom:10px}
+  .species{margin-top:14px}
+  .species .k{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+  .sp{display:flex;gap:8px;align-items:baseline;font-size:11px;margin-bottom:4px;cursor:pointer}
+  .sp .pc{font-family:var(--mono);color:var(--muted);min-width:44px;text-align:right}
+  .sp .code{font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#5d6573}
+  .sp .code b{font-weight:400;color:#dbe7ff}
   .soupside{flex:1;min-width:230px}
   .scale{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12px;color:var(--muted)}
   .grad{height:12px;flex:1;border-radius:4px;border:1px solid var(--border)}
@@ -152,46 +168,75 @@
         <button id="bPause" disabled>Pause</button>
         <button id="bStepE">Step epoch</button>
         <button id="bReset">Reset</button>
-        <button id="bSeed" class="seed">Seed replicator</button>
+        <button id="bDemo" title="load a seed known to take over early">Demo seed</button>
+        <button id="bSeed" class="seed" title="overwrite 20% of the soup with the palindrome replicator">Seed replicator</button>
       </div>
       <div class="bar">
-        <label class="fld">speed <input id="bSpeed" type="range" min="1" max="100" value="45" style="width:130px"></label>
-        <label class="fld">mutation %
-          <input id="bMut" type="number" value="0.02" min="0" max="5" step="0.01" style="width:70px"></label>
-        <span class="pill" id="colorToggle">
-          <button data-color="sim" class="on">seed similarity</button>
-          <button data-color="func">self-copy</button>
-          <button data-color="hash">content hash</button>
+        <label class="fld">programs
+          <select id="bSize">
+            <option value="4096">4,096</option>
+            <option value="16384" selected>16,384</option>
+            <option value="65536">65,536</option>
+            <option value="131072">131,072 (paper)</option>
+          </select></label>
+        <label class="fld">seed <input id="bSeedNum" type="number" value="1" min="0" max="4294967295" style="width:104px"></label>
+        <button id="bRand" title="pick a random seed">random</button>
+        <label class="fld">mutation
+          <select id="bMut">
+            <option value="0">off</option>
+            <option value="14">1 / 16,384</option>
+            <option value="12" selected>1 / 4,096 (paper)</option>
+            <option value="10">1 / 1,024</option>
+            <option value="8">1 / 256</option>
+          </select></label>
+        <label class="fld">speed <input id="bSpeed" type="range" min="0" max="6" value="6" style="width:100px">
+          <span id="bSpeedLbl" style="font-family:var(--mono);min-width:64px">max</span></label>
+        <span class="pill" id="bView">
+          <button data-view="bytes" class="on">bytes</button>
+          <button data-view="progs">programs</button>
         </span>
       </div>
+      <p class="hint" id="bHint">Nothing is seeded unless you press <b>Seed replicator</b>. Each epoch every program is paired with a random partner;
+        the two are joined into one 128-byte tape, run, and split again (plus rare random byte mutations).
+        Self-replicators can appear on their own, but it is a rare event: bigger soups make it more likely,
+        and a run of 16,384 programs needs thousands of epochs when it happens at all.
+        <b>Demo seed</b> loads a run known to take over early.</p>
     </div>
 
     <div class="panel">
-      <h2>Soup &nbsp;<span style="color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">40 × 40 programs · 64 bytes each · well-mixed pairing</span></h2>
+      <h2>Soup &nbsp;<span id="bSub" class="sub"></span></h2>
       <div class="soupgrid">
-        <canvas id="soup" width="400" height="400"></canvas>
+        <canvas id="soup" width="1024" height="1024"></canvas>
         <div class="soupside">
+          <div class="banner hide" id="bBanner"></div>
           <div class="stats">
             <div class="stat"><div class="k">epoch</div><div class="v" id="bEpoch">0</div></div>
-            <div class="stat"><div class="k">replicators (seed)</div><div class="v" id="bRep">0%</div></div>
-            <div class="stat"><div class="k">self-copy rate</div><div class="v" id="bFunc">—</div></div>
-            <div class="stat"><div class="k">entropy</div><div class="v" id="bEnt">—</div></div>
-            <div class="stat"><div class="k">avg seed similarity</div><div class="v" id="bAvg">—</div></div>
-            <div class="stat"><div class="k">unique tapes</div><div class="v" id="bUniq">—</div></div>
-            <div class="stat"><div class="k">largest cluster</div><div class="v" id="bClust">—</div></div>
+            <div class="stat"><div class="k">epochs / s</div><div class="v" id="bRate">—</div></div>
+            <div class="stat" title="mean instructions executed per pairing (no-ops not counted). Jumps past ~1,000 when replicators take over."><div class="k">ops / interaction</div><div class="v" id="bOps">—</div></div>
+            <div class="stat" title="byte entropy minus compressed bits per byte: near 0 for random bytes, several bits once copies of the same code spread"><div class="k">high-order entropy</div><div class="v" id="bHoe">—</div></div>
+            <div class="stat" title="share of the soup held by the single most common exact program"><div class="k">top program</div><div class="v" id="bTop">—</div></div>
+            <div class="stat"><div class="k">distinct programs</div><div class="v" id="bUniq">—</div></div>
+            <div class="stat" title="programs carrying ≥90% of the seeded palindrome replicator"><div class="k">seed-template match</div><div class="v" id="bRep">—</div></div>
           </div>
-          <canvas id="sparkB" width="300" height="60" style="margin-top:12px;border:1px solid var(--border);border-radius:6px;width:100%;max-width:300px;height:60px"></canvas>
+          <canvas id="bChart" width="640" height="220"></canvas>
           <div class="legend" style="margin-top:6px">
-            <span><b style="color:#5b9dff">entropy</b></span>
-            <span><b style="color:#3ddc84">self-copy</b></span>
-            <span><b style="color:#ffae42">seed reps</b></span>
-            <span style="color:var(--muted)">over time</span>
+            <span><b style="color:#5b9dff">ops / interaction</b> (log)</span>
+            <span><b style="color:#3ddc84">high-order entropy</b> (0–8 bits)</span>
+            <span><b style="color:#ff7b72">|</b> takeover</span>
           </div>
-          <div class="scale" id="scaleSim" style="margin-top:12px">
-            low<span class="grad" style="background:linear-gradient(90deg,#13182a,#2a3b6b,#caa23c,#ffb454)"></span>high
+          <div class="scale" id="bKeyBytes">
+            <span class="sw" style="background:#3ddc84"></span>[ ]
+            <span class="sw" style="background:#ffae42"></span>. ,
+            <span class="sw" style="background:#d65bd6"></span>+ −
+            <span class="sw" style="background:#6f8cff"></span>&lt; &gt; { }
+            <span class="sw" style="background:#a33a36"></span>0
+            <span class="sw" style="background:#2a2f3a"></span>other
           </div>
-          <div class="scale hide" id="scaleHash">color = hash of program bytes (same color ⇒ identical program)</div>
-          <div class="scale hide" id="scaleFunc">non-replicator<span class="grad" style="background:linear-gradient(90deg,#13182a,#1f7a4d,#3ddc84)"></span>replicator</div>
+          <div class="scale hide" id="bKeyProgs">color = hash of the whole program (same color ⇒ identical program)</div>
+          <div class="species">
+            <div class="k">most common programs</div>
+            <div id="bSpecies"></div>
+          </div>
         </div>
       </div>
       <div class="inspect" id="inspectB">
@@ -238,6 +283,8 @@
         <b>persist</b> — self-copy holds ~85–90% indefinitely (entropy stays high because they stay diverse).
         <br>So <b>raise the cap to keep replication alive</b> — that is the stable emergent regime. (The
         single-IP soup, by contrast, locks in the seeded lineage and keeps it.)
+        <br>All of this is <b>after seeding</b>: in an unseeded 40 × 40 run no replicators appeared. For
+        replicators arising from nothing, use the Primordial soup tab.
       </p>
       <div class="soupgrid">
         <canvas id="soupC" width="400" height="400"></canvas>
@@ -272,6 +319,162 @@
     </div>
   </div>
 </div>
+
+<script id="bff-core">
+// ================================================================
+// BFF soup core, shared by the page, its Web Workers and
+// tools/soup_headless.js (which loads this block from this file).
+// Semantics follow cubff's `bff_noheads`. All randomness is integer
+// hashing of (seed, epoch, index), so a run with the same size, seed
+// and mutation is identical in every browser, in Node, and with any
+// number of worker threads.
+// ================================================================
+"use strict";
+var BFFCore = (function(){
+  const PROG = 64, TAPE = 128, STEP_CAP = 8192, TAKEOVER_OPS = 1000;
+
+  // lowbias32 integer hash (Chris Wellons' hash-prospector)
+  function hash32(x){
+    x = (x ^ (x >>> 16)) >>> 0; x = Math.imul(x, 0x7feb352d);
+    x = (x ^ (x >>> 15)) >>> 0; x = Math.imul(x, 0x846ca68b);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
+  function streamKey(seed, salt, epoch){ return hash32((hash32((seed ^ salt) >>> 0) + epoch) >>> 0); }
+
+  // n random 64-byte programs from the seed
+  function initSoup(soup, n, seed){
+    const k = hash32((seed ^ 0x1d872b41) >>> 0);
+    for(let w = 0; w < n * PROG / 4; w++){
+      const r = hash32((k + w) >>> 0), o = w * 4;
+      soup[o] = r & 255; soup[o+1] = (r >>> 8) & 255; soup[o+2] = (r >>> 16) & 255; soup[o+3] = r >>> 24;
+    }
+  }
+  // random pairing for one epoch: Fisher-Yates over 0..n-1; pairs are (order[2p], order[2p+1])
+  function shuffleOrder(order, n, seed, epoch){
+    for(let i = 0; i < n; i++) order[i] = i;
+    const k = streamKey(seed, 0x2545f491, epoch);
+    for(let i = n - 1; i > 0; i--){
+      const j = Math.floor(hash32((k + i) >>> 0) * (i + 1) / 4294967296);   // exact in doubles
+      const t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+  }
+  // copy pairs p0..p1-1 into / out of a packed buffer of 128-byte tapes (Uint32 views: 16 words per program)
+  function packPairs(soup32, order, p0, p1, buf32){
+    for(let p = p0, d = 0; p < p1; p++, d += 32){
+      const a = order[2*p] * 16, b = order[2*p+1] * 16;
+      for(let w = 0; w < 16; w++){ buf32[d+w] = soup32[a+w]; buf32[d+16+w] = soup32[b+w]; }
+    }
+  }
+  function unpackPairs(soup32, order, p0, p1, buf32){
+    for(let p = p0, d = 0; p < p1; p++, d += 32){
+      const a = order[2*p] * 16, b = order[2*p+1] * 16;
+      for(let w = 0; w < 16; w++){ soup32[a+w] = buf32[d+w]; soup32[b+w] = buf32[d+16+w]; }
+    }
+  }
+  // run one 128-byte tape at offset o in place; returns instructions executed (no-ops excluded, as cubff counts)
+  function runTape(t, o){
+    let ip = 0, h0 = 0, h1 = 0, ops = 0;
+    for(let step = 0; step < STEP_CAP; step++){
+      switch(t[o+ip]){
+        case 60:  h0 = (h0 - 1) & 127; break;                         // <
+        case 62:  h0 = (h0 + 1) & 127; break;                         // >
+        case 123: h1 = (h1 - 1) & 127; break;                         // {
+        case 125: h1 = (h1 + 1) & 127; break;                         // }
+        case 45:  t[o+h0] = (t[o+h0] - 1) & 255; break;               // -
+        case 43:  t[o+h0] = (t[o+h0] + 1) & 255; break;               // +
+        case 46:  t[o+h1] = t[o+h0]; break;                           // .  copy head0 -> head1
+        case 44:  t[o+h0] = t[o+h1]; break;                           // ,  copy head1 -> head0
+        case 91:                                                      // [
+          if(t[o+h0] === 0){
+            let d = 1, p = ip + 1;
+            for(; p < TAPE && d > 0; p++){ const c = t[o+p]; if(c === 93) d--; else if(c === 91) d++; }
+            if(d !== 0) return ops + 1;                               // unmatched: halt
+            ip = p - 1;                                               // on the matching ]
+          }
+          break;
+        case 93:                                                      // ]
+          if(t[o+h0] !== 0){
+            let d = 1, p = ip - 1;
+            for(; p >= 0 && d > 0; p--){ const c = t[o+p]; if(c === 93) d++; else if(c === 91) d--; }
+            if(d !== 0) return ops + 1;
+            ip = p + 1;                                               // on the matching [
+          }
+          break;
+        default: ops--;                                               // data byte: no-op
+      }
+      ops++;
+      if(++ip >= TAPE) return ops;
+    }
+    return ops;
+  }
+  // mutate (each byte replaced with probability 2^-mutBits; 0 = off) then run `count` packed tapes.
+  // pairBase = global index of the first pair, so results don't depend on how pairs are split up.
+  function runPairs(buf, count, seed, epoch, pairBase, mutBits){
+    const mask = mutBits ? (1 << mutBits) - 1 : 0, ek = streamKey(seed, 0x6a09e667, epoch);
+    let ops = 0;
+    for(let p = 0; p < count; p++){
+      const o = p * TAPE;
+      if(mutBits){
+        const k = hash32((ek + pairBase + p) >>> 0);
+        for(let i = 0; i < TAPE; i++){ const r = hash32((k + i) >>> 0); if((r & mask) === 0) buf[o+i] = r >>> 24; }
+      }
+      ops += runTape(buf, o);
+    }
+    return ops;
+  }
+  // one whole epoch on this thread (headless tool, and the page when Workers are unavailable)
+  function epochSerial(s, seed, epoch, mutBits){
+    const pairs = s.n >> 1;
+    shuffleOrder(s.order, s.n, seed, epoch);
+    packPairs(s.soup32, s.order, 0, pairs, s.buf32);
+    const ops = runPairs(s.buf, pairs, seed, epoch, 0, mutBits);
+    unpackPairs(s.soup32, s.order, 0, pairs, s.buf32);
+    return ops;
+  }
+  function makeState(n){
+    const soup = new Uint8Array(n * PROG), buf = new Uint8Array((n >> 1) * TAPE);
+    return { n, soup, soup32: new Uint32Array(soup.buffer), order: new Uint32Array(n), buf, buf32: new Uint32Array(buf.buffer) };
+  }
+  // takeover = first of 3 consecutive epochs whose mean instructions per interaction exceed TAKEOVER_OPS
+  function newTakeover(){ return { run: 0, at: null }; }
+  function takeoverStep(st, epochsDone, opsPerRun){
+    if(st.at !== null) return st.at;
+    st.run = opsPerRun > TAKEOVER_OPS ? st.run + 1 : 0;
+    if(st.run >= 3) st.at = epochsDone - 2;
+    return st.at;
+  }
+  // zeroth-order (single-byte) Shannon entropy of the soup, bits per byte
+  function byteEntropy(soup){
+    const c = new Float64Array(256);
+    for(let i = 0; i < soup.length; i++) c[soup[i]]++;
+    let h = 0; for(let b = 0; b < 256; b++) if(c[b]){ const f = c[b] / soup.length; h -= f * Math.log2(f); }
+    return h;
+  }
+  function progHash(soup, i){
+    let h = 2166136261 >>> 0; const o = i * PROG;
+    for(let j = 0; j < PROG; j++){ h ^= soup[o+j]; h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  // census of identical programs: number of distinct programs and the topK most common
+  function census(soup, n, topK){
+    const cnt = new Map(), first = new Map();
+    for(let i = 0; i < n; i++){
+      const h = progHash(soup, i), c = cnt.get(h);
+      if(c === undefined){ cnt.set(h, 1); first.set(h, i); } else cnt.set(h, c + 1);
+    }
+    const top = [];
+    for(const [h, c] of cnt){
+      if(top.length < topK || c > top[top.length-1].count){
+        top.push({ hash: h, count: c, index: first.get(h) });
+        top.sort((x, y) => y.count - x.count); if(top.length > topK) top.pop();
+      }
+    }
+    return { unique: cnt.size, top };
+  }
+  return { PROG, TAPE, STEP_CAP, TAKEOVER_OPS, hash32, initSoup, shuffleOrder, packPairs, unpackPairs,
+           runTape, runPairs, epochSerial, makeState, newTakeover, takeoverStep, byteEntropy, progHash, census };
+})();
+</script>
 
 <script>
 "use strict";
@@ -534,12 +737,10 @@ document.querySelectorAll('.preset').forEach(btn=>{
 });
 
 //================================================================
-// MODES B & C — Primordial soups
-// One shared engine (makeSoup); the tabs differ only in the reaction
-// applied to each concatenated pair:
-//   B — one IP from position 0; the partner program is passive.
-//   C — one IP per program on a 128-cell ring (forward + wrap),
-//       alternating steps, ended by the step cap.
+// MODE C — Two-IP soup (40×40, makeSoup engine): one IP per program
+// on a 128-cell ring (forward + wrap), alternating steps, ended by the
+// step cap. The metric helpers here (repSim, selfCopies, ...) are also
+// used by Mode B's inspector; Mode B's simulation is soupApp below.
 //================================================================
 const GRID=40, POP=GRID*GRID, PROG=64, CELLPX=10;
 const REPB = Array.from(REPLICATOR).map(c=>c.charCodeAt(0));
@@ -769,14 +970,321 @@ function makeSoup(cfg){
   return { start, stop, reset, draw, stats };
 }
 
-// B — single IP from position 0 (partner passive)
-const soupB = makeSoup({
-  canvas:$('soup'), spark:$('sparkB'), react:cat=>bffRun(cat,0,0,0),
-  run:$('bRun'), pause:$('bPause'), step:$('bStepE'), reset:$('bReset'), seed:$('bSeed'),
-  speed:$('bSpeed'), mut:$('bMut'), toggle:$('colorToggle'),
-  epoch:$('bEpoch'), rep:$('bRep'), func:$('bFunc'), ent:$('bEnt'), avg:$('bAvg'), uniq:$('bUniq'), clust:$('bClust'),
-  scaleSim:$('scaleSim'), scaleHash:$('scaleHash'), scaleFunc:$('scaleFunc'), inspect:$('inspectB')
-});
+//================================================================
+// MODE B — Primordial soup, on the shared core (paper semantics).
+// The soup is one flat byte array on the main thread. Each epoch the
+// shuffled pairs are packed into one buffer per worker, run in Web
+// Workers (one per spare core; main-thread fallback), and unpacked.
+// Metrics are sampled about once a second, never every epoch.
+//================================================================
+const soupApp = (() => {
+  const C = BFFCore;
+  // a seed found with tools/soup_headless.js that takes over early (same result in every browser)
+  const DEMO = { size: 16384, seed: 0, mut: 12, at: 0 };
+  const SPEEDS = [1, 3, 10, 30, 100, 300, Infinity];
+  const SPEED_LBL = ['1 / s', '3 / s', '10 / s', '30 / s', '100 / s', '300 / s', 'max'];
+  const VIEW_MAX = 16384;            // bytes view draws at most this many programs (a fair sample: pairing is random)
+
+  let st = null, n = 0, seed = 1, mutBits = 12, epoch = 0, gen = 0, takeover = C.newTakeover(), seeded = false;
+  let running = false, loopId = 0, chain = Promise.resolve();
+  let opsHist = new Float32Array(4096), hoeHist = [], rateT = [];
+  let view = 'bytes', selected = -1, dirty = true, lastDraw = 0, lastSample = 0, sampling = false, last = null;
+  const canvas = $('soup'), ctx = canvas.getContext('2d'), chart = $('bChart'), cctx = chart.getContext('2d');
+
+  // ---- worker pool ------------------------------------------------
+  let pool = null, poolReady = null;
+  const call = (w, msg) => new Promise((res, rej) => { w.res = res; w.rej = rej; w.wk.postMessage(msg, [msg.buf]); });
+  function makePool(){
+    if(poolReady) return poolReady;
+    poolReady = (async () => {
+      const want = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)), ws = [];
+      try {
+        const src = $('bff-core').textContent + `
+self.onmessage = e => { const d = e.data;
+  const ops = BFFCore.runPairs(new Uint8Array(d.buf), d.count, d.seed, d.epoch, d.pairBase, d.mut);
+  self.postMessage({ buf: d.buf, ops }, [d.buf]); };`;
+        const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        for(let i = 0; i < want; i++){
+          const w = { wk: new Worker(url), ab: null, res: null, rej: null };
+          w.wk.onmessage = e => { const r = w.res; w.res = w.rej = null; r && r(e.data); };
+          w.wk.onerror = e => { const r = w.rej; w.res = w.rej = null; r && r(e); };
+          ws.push(w);
+        }
+        const ping = Promise.all(ws.map(w => call(w, { buf: new ArrayBuffer(0), count: 0, seed: 0, epoch: 0, pairBase: 0, mut: 0 })));
+        await Promise.race([ping, new Promise((_, rej) => setTimeout(() => rej(new Error('no reply')), 3000))]);
+        pool = ws;
+      } catch(err){                                   // e.g. workers blocked: run on the main thread
+        ws.forEach(w => w.wk.terminate()); pool = [];
+      }
+      updateSub();
+      return pool;
+    })();
+    return poolReady;
+  }
+
+  // every change to the soup goes through this queue, so epochs, resets and seeding never overlap
+  function exclusive(fn){ const r = chain.then(fn); chain = r.catch(() => {}); return r; }
+
+  async function stepEpoch(){
+    const p = await makePool(), pairs = n >> 1, e = epoch, g = gen;
+    let ops = 0;
+    if(!p.length) ops = C.epochSerial(st, seed, e, mutBits);
+    else {
+      C.shuffleOrder(st.order, n, seed, e);
+      const per = Math.ceil(pairs / p.length), jobs = [];
+      for(let k = 0; k < p.length; k++){
+        const p0 = k * per, p1 = Math.min(pairs, p0 + per), w = p[k];
+        if(p0 >= p1) break;
+        const bytes = (p1 - p0) * C.TAPE;
+        const ab = (w.ab && w.ab.byteLength === bytes) ? w.ab : new ArrayBuffer(bytes);
+        w.ab = null;
+        C.packPairs(st.soup32, st.order, p0, p1, new Uint32Array(ab));
+        jobs.push(call(w, { buf: ab, count: p1 - p0, seed, epoch: e, pairBase: p0, mut: mutBits }).then(r => {
+          C.unpackPairs(st.soup32, st.order, p0, p1, new Uint32Array(r.buf));
+          w.ab = r.buf; return r.ops;
+        }));
+      }
+      for(const o of await Promise.all(jobs)) ops += o;
+    }
+    if(g !== gen) return;
+    epoch = e + 1;
+    const opr = ops / pairs;
+    if(epoch > opsHist.length){ const h = new Float32Array(opsHist.length * 2); h.set(opsHist); opsHist = h; }
+    opsHist[epoch - 1] = opr;
+    const was = takeover.at;
+    if(C.takeoverStep(takeover, epoch, opr) !== null && was === null) showBanner();
+    rateT.push(performance.now()); if(rateT.length > 40) rateT.shift();
+    dirty = true;
+  }
+
+  async function loop(id){
+    while(running && id === loopId){
+      const t0 = performance.now();
+      await exclusive(stepEpoch);
+      const lim = SPEEDS[+$('bSpeed').value];
+      const wait = lim === Infinity ? (pool && pool.length ? -1 : 0) : 1000 / lim - (performance.now() - t0);
+      if(wait >= 0) await new Promise(r => setTimeout(r, wait));
+    }
+  }
+  function setButtons(){ $('bRun').disabled = running; $('bPause').disabled = !running; }
+  function start(){ if(running) return; running = true; setButtons(); rateT = []; loop(++loopId); }
+  function pause(){ if(!running) return; running = false; loopId++; setButtons(); rateT = []; sample(true); }
+
+  // ---- setup ------------------------------------------------------
+  function readControls(){
+    n = +$('bSize').value; mutBits = +$('bMut').value;
+    seed = Math.max(0, Math.min(4294967295, Math.floor(+$('bSeedNum').value) || 0)) >>> 0;
+    $('bSeedNum').value = seed;
+  }
+  function reset(){
+    pause();
+    return exclusive(() => {
+      gen++; readControls();
+      st = C.makeState(n); C.initSoup(st.soup, n, seed);
+      epoch = 0; takeover = C.newTakeover(); seeded = false; selected = -1;
+      opsHist = new Float32Array(4096); hoeHist = []; last = null;
+      $('bBanner').classList.add('hide');
+      sizeCanvas(); updateSub(); dirty = true; sample(true);
+    });
+  }
+  function seedReplicator(){
+    return exclusive(() => {
+      const k = Math.floor(n * 0.2), used = new Set();
+      while(used.size < k) used.add((Math.random() * n) | 0);
+      for(const i of used){
+        const o = i * C.PROG;
+        for(let j = 0; j < C.PROG; j++) st.soup[o + j] = j < REPB.length ? REPB[j] : (Math.random() * 256) | 0;
+      }
+      seeded = true; dirty = true; sample(true);
+    });
+  }
+  async function demo(){
+    $('bSize').value = DEMO.size; $('bSeedNum').value = DEMO.seed; $('bMut').value = DEMO.mut; $('bSpeed').value = 6;
+    $('bSpeedLbl').textContent = SPEED_LBL[6];
+    await reset(); start();
+  }
+  function updateSub(){
+    if(!st) return;
+    const thr = pool === null ? '' : pool.length ? ` · ${pool.length} worker thread${pool.length > 1 ? 's' : ''}` : ' · main thread';
+    const shown = view === 'bytes' && n > VIEW_MAX ? ` · showing ${VIEW_MAX.toLocaleString()} of them` : '';
+    $('bSub').textContent = `${n.toLocaleString()} programs · 64 bytes each · random pairing${thr}${shown}`;
+  }
+  function showBanner(){
+    const b = $('bBanner');
+    b.textContent = `Replicators took over at epoch ${takeover.at.toLocaleString()}` +
+      (seeded ? ' (after seeding).' : ' (no seed: they arose on their own).');
+    b.classList.remove('hide');
+  }
+
+  // ---- drawing ----------------------------------------------------
+  const LUT = new Uint32Array(256);
+  const rgba = (r, g, b) => (255 << 24 | b << 16 | g << 8 | r) >>> 0;
+  for(let b = 0; b < 256; b++){
+    const g = 24 + (b >> 4) * 2;
+    LUT[b] = rgba(g, g + 3, g + 9);
+  }
+  LUT[91] = LUT[93] = rgba(61, 220, 132);
+  LUT[46] = LUT[44] = rgba(255, 174, 66);
+  LUT[43] = LUT[45] = rgba(214, 91, 214);
+  LUT[60] = LUT[62] = LUT[123] = LUT[125] = rgba(111, 140, 255);
+  LUT[0] = rgba(163, 58, 54);
+  const PAL = new Uint32Array(1024);
+  for(let i = 0; i < 1024; i++){
+    const h = (i * 137.508) % 360, l = 0.32 + 0.3 * ((i * 7919) % 97) / 97, s = 0.65;
+    const f = k => { const a = s * Math.min(l, 1 - l), q = (k + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(q - 3, 9 - q, 1)))); };
+    PAL[i] = rgba(f(0), f(8), f(4));
+  }
+  let img = null, img32 = null, cols = 0, rows = 0;
+  function sizeCanvas(){
+    if(view === 'bytes'){ const m = Math.min(n, VIEW_MAX); cols = rows = Math.round(Math.sqrt(m)); canvas.width = cols * 8; canvas.height = rows * 8; }
+    else { cols = 1 << Math.ceil(Math.log2(n) / 2); rows = n / cols; canvas.width = cols; canvas.height = rows; }
+    canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+    canvas.classList.toggle('smooth', view === 'bytes' && canvas.width > 560);
+    img = ctx.createImageData(canvas.width, canvas.height); img32 = new Uint32Array(img.data.buffer);
+  }
+  function drawSoup(){
+    const s = st.soup, W = canvas.width;
+    if(view === 'bytes'){
+      const m = cols * rows;
+      for(let i = 0; i < m; i++){
+        const x0 = (i % cols) * 8, y0 = ((i / cols) | 0) * 8, o = i * 64;
+        for(let j = 0; j < 64; j++) img32[(y0 + (j >> 3)) * W + x0 + (j & 7)] = LUT[s[o + j]];
+      }
+    } else {
+      for(let i = 0; i < n; i++) img32[i] = PAL[C.progHash(s, i) & 1023];
+    }
+    ctx.putImageData(img, 0, 0);
+    if(selected >= 0 && (view !== 'bytes' || selected < cols * rows)){
+      const cs = view === 'bytes' ? 8 : 1, x = (selected % cols) * cs, y = ((selected / cols) | 0) * cs;
+      const lw = Math.max(1, canvas.width / 280);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = lw; ctx.strokeRect(x - lw, y - lw, cs + 2 * lw, cs + 2 * lw);
+    }
+  }
+  function drawChart(){
+    const W = chart.width, H = chart.height, pad = 8, w = W - 2 * pad, h = H - 2 * pad;
+    cctx.fillStyle = '#0a0c10'; cctx.fillRect(0, 0, W, H);
+    const E = Math.max(epoch, 50), X = e => pad + w * e / E;
+    const Yops = v => pad + h * (1 - Math.log10(Math.max(1, v)) / Math.log10(8192));
+    cctx.setLineDash([4, 4]); cctx.strokeStyle = '#2a3242'; cctx.lineWidth = 1;
+    cctx.beginPath(); cctx.moveTo(pad, Yops(C.TAKEOVER_OPS)); cctx.lineTo(W - pad, Yops(C.TAKEOVER_OPS)); cctx.stroke();
+    cctx.setLineDash([]);
+    if(takeover.at !== null){
+      cctx.strokeStyle = '#ff7b72'; cctx.lineWidth = 2;
+      cctx.beginPath(); cctx.moveTo(X(takeover.at), pad); cctx.lineTo(X(takeover.at), H - pad); cctx.stroke();
+    }
+    if(epoch > 0){                                      // ops / interaction, bucketed to the chart width
+      const B = Math.min(epoch, w);
+      cctx.strokeStyle = '#5b9dff'; cctx.lineWidth = 2; cctx.beginPath();
+      for(let b = 0; b < B; b++){
+        const e0 = Math.floor(b * epoch / B), e1 = Math.max(e0 + 1, Math.floor((b + 1) * epoch / B));
+        let sum = 0; for(let e = e0; e < e1; e++) sum += opsHist[e];
+        const x = X((e0 + e1) / 2), y = Yops(sum / (e1 - e0));
+        b ? cctx.lineTo(x, y) : cctx.moveTo(x, y);
+      }
+      cctx.stroke();
+    }
+    const pts = hoeHist.filter(p => p[1] !== null);
+    if(pts.length){
+      cctx.strokeStyle = '#3ddc84'; cctx.lineWidth = 2; cctx.beginPath();
+      pts.forEach((p, i) => { const x = X(p[0]), y = pad + h * (1 - Math.max(0, Math.min(8, p[1])) / 8); i ? cctx.lineTo(x, y) : cctx.moveTo(x, y); });
+      cctx.stroke();
+    }
+  }
+
+  // ---- metrics (sampled) -------------------------------------------
+  async function deflateLen(u8){
+    let cs; try { cs = new CompressionStream('deflate-raw'); } catch(e){ cs = new CompressionStream('deflate'); }
+    const reader = new Blob([u8]).stream().pipeThrough(cs).getReader();
+    let len = 0; for(;;){ const { done, value } = await reader.read(); if(done) break; len += value.length; }
+    return len;
+  }
+  async function sample(force){
+    const now = performance.now();
+    if(!st || sampling || (!force && now - lastSample < 1000)) return;
+    sampling = true; lastSample = now;
+    const g = gen, ep = epoch, N = n, snap = st.soup.slice();
+    const cen = C.census(snap, N, 5), k = Math.min(N, 2048);
+    let rep = 0; for(let i = 0; i < k; i++){ const j = Math.floor(i * N / k); if(repSim(snap.subarray(j * 64, j * 64 + 64)) >= 0.9) rep++; }
+    let hoe = null;
+    try { if(typeof CompressionStream !== 'undefined') hoe = C.byteEntropy(snap) - (await deflateLen(snap)) * 8 / snap.length; } catch(e){}
+    sampling = false;
+    if(g !== gen) return;
+    if(!hoeHist.length || hoeHist[hoeHist.length - 1][0] !== ep) hoeHist.push([ep, hoe]);
+    last = { ep, hoe, cen, rep: rep / k, snap, N };
+    renderStats(); drawChart(); renderSpecies(); renderInspector();
+  }
+  function renderStats(){
+    if(!last) return;
+    $('bOps').textContent = epoch ? Math.round(opsHist[epoch - 1]).toLocaleString() : '—';
+    $('bOps').style.color = epoch && opsHist[epoch - 1] > C.TAKEOVER_OPS ? 'var(--good)' : '';
+    $('bHoe').textContent = last.hoe === null ? 'n/a' : last.hoe.toFixed(2) + ' bits';
+    $('bTop').textContent = (100 * last.cen.top[0].count / last.N).toFixed(last.cen.top[0].count * 1000 < last.N ? 2 : 1) + '%';
+    $('bUniq').textContent = last.cen.unique.toLocaleString();
+    $('bRep').textContent = (100 * last.rep).toFixed(0) + '%';
+  }
+  const esc = c => c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c;
+  function renderSpecies(){
+    if(!last) return;
+    const top = last.cen.top.filter(t => t.count > 1);
+    if(!top.length){ $('bSpecies').innerHTML = '<div class="sp" style="cursor:default;color:var(--muted)">every program is unique so far</div>'; return; }
+    $('bSpecies').innerHTML = top.map(t => {
+      const o = t.index * 64; let code = '';
+      for(let j = 0; j < 64; j++){ const b = last.snap[o + j]; const g = esc(glyphFor(b)); code += CMD.has(b) ? `<b>${g}</b>` : g; }
+      return `<div class="sp" data-i="${t.index}"><span class="pc">${(100 * t.count / last.N).toFixed(t.count * 1000 < last.N ? 2 : 1)}%</span><span class="code">${code}</span></div>`;
+    }).join('');
+  }
+  function renderInspector(){
+    const box = $('inspectB'), head = box.firstElementChild, bytes = box.lastElementChild;
+    if(selected < 0 || !st){ head.textContent = 'click a cell (or a common program) to inspect it'; bytes.innerHTML = ''; return; }
+    const t = st.soup.slice(selected * 64, selected * 64 + 64);
+    let c = 0; for(let k = 0; k < 4; k++) if(selfCopies(t, cat => bffRun(cat, 0, 0, 0))) c++;
+    head.innerHTML = `program #${selected} &nbsp;·&nbsp; ` +
+      (c ? `<b style="color:#3ddc84">copies itself into a random partner (${c}/4 trials)</b>` : `<span style="color:var(--muted)">does not copy itself into a random partner</span>`);
+    let h = ''; for(let i = 0; i < 64; i++){ const b = t[i]; h += `<div class="ib${CMD.has(b) ? ' cmd' : ''}" title="byte ${i} = ${b}">${esc(glyphFor(b))}</div>`; }
+    bytes.innerHTML = h;
+  }
+
+  // ---- frame loop & wiring ----------------------------------------
+  function frame(now){
+    requestAnimationFrame(frame);
+    if(!st || $('paneB').classList.contains('hide')) return;
+    if(running) sample(false);
+    const gap = view === 'progs' && n > VIEW_MAX ? 200 : 80;
+    if(dirty && now - lastDraw > gap){ drawSoup(); dirty = false; lastDraw = now; }
+    $('bEpoch').textContent = epoch.toLocaleString();
+    $('bRate').textContent = running && rateT.length > 2 ? ((rateT.length - 1) * 1000 / (rateT[rateT.length - 1] - rateT[0])).toFixed(1) : '—';
+  }
+  function pick(i){ selected = i; dirty = true; renderInspector(); }
+  canvas.addEventListener('click', e => {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width * canvas.width, y = (e.clientY - r.top) / r.height * canvas.height;
+    const cs = view === 'bytes' ? 8 : 1, cx = Math.min(cols - 1, Math.floor(x / cs)), cy = Math.min(rows - 1, Math.floor(y / cs));
+    pick(cy * cols + cx);
+  });
+  $('bSpecies').addEventListener('click', e => { const d = e.target.closest('.sp'); if(d) pick(+d.dataset.i); });
+  $('bRun').onclick = start;
+  $('bPause').onclick = pause;
+  $('bStepE').onclick = () => { if(!running) exclusive(stepEpoch).then(() => sample(true)); };
+  $('bReset').onclick = reset;
+  $('bSeed').onclick = seedReplicator;
+  $('bDemo').onclick = demo;
+  $('bRand').onclick = () => { $('bSeedNum').value = (Math.random() * 4294967296) >>> 0; reset(); };
+  $('bSize').onchange = reset;
+  $('bSeedNum').onchange = reset;
+  $('bMut').onchange = () => { mutBits = +$('bMut').value; };
+  $('bSpeed').oninput = () => { $('bSpeedLbl').textContent = SPEED_LBL[+$('bSpeed').value]; };
+  $('bView').querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => {
+      $('bView').querySelectorAll('button').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on'); view = btn.dataset.view;
+      $('bKeyBytes').classList.toggle('hide', view !== 'bytes'); $('bKeyProgs').classList.toggle('hide', view !== 'progs');
+      sizeCanvas(); updateSub(); dirty = true;
+    };
+  });
+
+  function init(){ reset(); makePool(); requestAnimationFrame(frame); }
+  return { init, start, pause, reset, demo, get state(){ return { n, seed, mutBits, epoch, takeover: takeover.at, workers: pool ? pool.length : null, soup: st && st.soup }; } };
+})();
 
 // C — two IPs on a ring (forward + wrap), shared step cap from the UI
 const soupC = makeSoup({
@@ -798,13 +1306,14 @@ document.querySelectorAll('.tab').forEach(tab=>{
     $('paneA').classList.toggle('hide', sel!=='A');
     $('paneB').classList.toggle('hide', sel!=='B');
     $('paneC').classList.toggle('hide', sel!=='C');
-    aStop(); soupB.stop(); soupC.stop();       // pause whatever was running
+    aStop(); soupApp.pause(); soupC.stop();    // pause whatever was running
   };
 });
 
 // init
 aReset();
-soupB.draw(); soupB.stats();
+soupApp.init();
+window.bffSoup = soupApp;   // handy for poking at runs from the console
 soupC.draw(); soupC.stats();
 </script>
 </body>
