@@ -1,7 +1,9 @@
 # BF Evolution Lab + BFF Playground
 
-Two self-contained, single-file interactive web tools. Open either HTML file
-directly in a browser.
+Twointeractive web tools. 
+
+(Open either HTML file
+directly in a browser.)
 
 ## `evolution_lab.html` — BF Evolution Lab
 A genetic-programming tool that evolves a standard BF (Brainfuck) program from
