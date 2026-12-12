@@ -47,7 +47,7 @@ self-replicators can arise on their own and take over the soup.
   **programs** view colours each program by a hash, so identical copies match.
   *Most common programs* lists the winners; click one, or any cell, to inspect it
   and test whether it copies itself.
-- **Emergence is rare.** Scanning seeds 1–21 at 16,384 programs, only seed 7
+- **Emergence is rare.** Scanning seeds 1–24 at 16,384 programs, only seed 7
   took over within 8,000 epochs.
   **Demo seed** loads seed 7, which takes over at epoch 4,432 (about a minute on a
   4-core laptop). **Seed replicator** still overwrites 20% of the soup with the
