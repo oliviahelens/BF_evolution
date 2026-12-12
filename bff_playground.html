@@ -199,8 +199,8 @@
       <p class="hint" id="bHint">Nothing is seeded unless you press <b>Seed replicator</b>. Each epoch every program is paired with a random partner;
         the two are joined into one 128-byte tape, run, and split again (plus rare random byte mutations).
         Self-replicators can appear on their own, but it is a rare event: bigger soups make it more likely,
-        and a run of 16,384 programs needs thousands of epochs when it happens at all.
-        <b>Demo seed</b> loads a run known to take over early.</p>
+        and at 16,384 programs only about 1 seed in 20 takes over within 8,000 epochs.
+        <b>Demo seed</b> loads one that does (seed 7, takeover at epoch 4,432).</p>
     </div>
 
     <div class="panel">
@@ -995,7 +995,7 @@ function makeSoup(cfg){
 const soupApp = (() => {
   const C = BFFCore;
   // a seed found with tools/soup_headless.js that takes over early (same result in every browser)
-  const DEMO = { size: 16384, seed: 0, mut: 12, at: 0 };
+  const DEMO = { size: 16384, seed: 7, mut: 12, at: 4432 };
   const SPEEDS = [1, 3, 10, 30, 100, 300, Infinity];
   const SPEED_LBL = ['1 / s', '3 / s', '10 / s', '30 / s', '100 / s', '300 / s', 'max'];
   const VIEW_MAX = 16384;            // bytes view draws at most this many programs (a fair sample: pairing is random)
