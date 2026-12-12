@@ -1,6 +1,6 @@
 # BF Evolution Lab + BFF Playground
 
-Twointeractive web tools. 
+Two interactive web tools. 
 
 (Open either HTML file
 directly in a browser.)
